@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%2305070c'/%3E%3Cpolygon points='16,4 25,24 16,19 7,24' fill='%23e5a13b'/%3E%3Ccircle cx='16' cy='15' r='2.5' fill='%2356b8d6'/%3E%3C/svg%3E" />
+    <title>STAR CONTROL: HORIZON — Realistic Fleet Strategy & Combat</title>
+    <meta name="description" content="A realistic AAA browser reimagining of Star Control II featuring normal-mapped fleet battles, flagship refits, planetary mining, and branching alien diplomacy." />
+  </head>
+  <body>
+    <canvas id="gl-canvas" aria-label="Space rendering canvas"></canvas>
+    <canvas id="fx-canvas" aria-label="Tactical overlay canvas"></canvas>
+
+    <!-- Main UI Layer -->
+    <main id="ui-root">
+      <!-- Title Screen -->
+      <section id="view-title" class="screen title-screen active">
+        <div class="title-hero-bg" id="title-hero-bg"></div>
+        <div class="title-scrim"></div>
+        <div class="title-content">
+          <div class="title-eyebrow">SOL SECTOR · YEAR 2155</div>
+          <h1 class="title-logo">STAR CONTROL<span class="title-sub">HORIZON</span></h1>
+          <p class="title-lead">
+            Command the Precursor-frame flagship <em>INS Horizon</em>. Unite fractured alien worlds,
+            manage your strike fleet, and break the Ur-Quan Slave Shield before the Kohr-Ah purge reaches Earth.
+          </p>
+          <div class="title-actions">
+            <button id="btn-new-campaign" class="btn btn-primary">NEW CAMPAIGN</button>
+            <button id="btn-continue" class="btn btn-secondary hidden">CONTINUE</button>
+            <button id="btn-open-skirmish" class="btn btn-ghost">FLEET SKIRMISH</button>
+            <button id="btn-open-settings" class="btn btn-ghost">OPTIONS</button>
+          </div>
+          <div class="title-meta">
+            <span>WASD / ARROWS · PILOT</span>
+            <span>SPACE / LMB · PRIMARY</span>
+            <span>SHIFT / RMB · SPECIAL</span>
+            <span>P · PAUSE · TAB · SWITCH</span>
+          </div>
+        </div>
+        <div class="title-audio-corner">
+          <button id="btn-title-mute" class="icon-btn" title="Toggle Audio">AUDIO: ON</button>
+        </div>
+      </section>
+
+      <!-- Global Top Telemetry Bar (Campaign views) -->
+      <header id="campaign-topbar" class="topbar hidden">
+        <div class="topbar-group">
+          <span class="brand-mark">SC: HORIZON</span>
+          <span class="divider-v"></span>
+          <span id="hud-date" class="mono-val">2155.02.14</span>
+          <span class="divider-v"></span>
+          <span class="metric"><span class="metric-lbl">SYS</span> <strong id="hud-system">SOL</strong></span>
+          <span class="metric"><span class="metric-lbl">RU</span> <strong id="hud-ru" class="amber">650</strong></span>
+          <span class="metric"><span class="metric-lbl">FUEL</span> <strong id="hud-fuel" class="cyan">105/120</strong></span>
+          <span class="metric"><span class="metric-lbl">FLEET</span> <strong id="hud-fleet">3</strong></span>
+        </div>
+        <div class="topbar-threat">
+          <span class="metric-lbl">KOHR-AH ADVANCE</span>
+          <div class="threat-track"><div id="hud-threat-fill" class="threat-fill" style="width: 8%;"></div></div>
+        </div>
+        <nav class="topbar-nav">
+          <button id="nav-starmap" class="tab-btn">STARMAP</button>
+          <button id="nav-system" class="tab-btn">SYSTEM</button>
+          <button id="nav-fleet" class="tab-btn">FLEET</button>
+          <button id="nav-codex" class="tab-btn">MISSIONS</button>
+          <button id="nav-options" class="tab-btn">OPT</button>
+          <button id="btn-global-mute" class="tab-btn">SFX</button>
+        </nav>
+      </header>
+
+      <!-- Starmap Right Inspector -->
+      <aside id="starmap-inspector" class="side-panel hidden">
+        <div class="panel-eyebrow" id="sm-spectral">G2V STAR</div>
+        <h2 id="sm-name" class="panel-title">SOL</h2>
+        <div id="sm-faction" class="faction-tag">EARTH ALLIANCE</div>
+        <p id="sm-desc" class="panel-copy"></p>
+        <div class="stat-list" id="sm-details"></div>
+        <div class="panel-actions">
+          <button id="btn-jump-system" class="btn btn-primary btn-block">ENGAGE HYPERDRIVE</button>
+          <button id="btn-enter-current" class="btn btn-secondary btn-block">ENTER SYSTEM ORBIT</button>
+          <button id="btn-emergency-tow" class="btn btn-ghost btn-sm btn-block hidden">SOS TOW TO SOL (+7d)</button>
+        </div>
+      </aside>
+
+      <!-- System View Helper Footer -->
+      <footer id="system-footer" class="bottom-strip hidden">
+        <div id="sys-footer-label" class="mono-val">Click any planet to lock orbit, or fly with WASD.</div>
+        <div class="strip-actions" id="sys-quick-btns"></div>
+      </footer>
+
+      <!-- Orbit Planet Overlay -->
+      <section id="view-orbit" class="modal-backdrop hidden">
+        <div class="orbit-card">
+          <div class="orbit-visual">
+            <canvas id="orbit-planet-canvas" width="380" height="380"></canvas>
+            <div class="orbit-scan-meta" id="orbit-type-badge">CLASS M · 1.0g</div>
+          </div>
+          <div class="orbit-info">
+            <div class="panel-eyebrow">ORBITAL TELEMETRY LOCK</div>
+            <h2 id="orbit-name" class="panel-title">EARTH</h2>
+            <p id="orbit-summary" class="panel-copy"></p>
+            <div class="telemetry-grid" id="orbit-grid"></div>
+            <div class="orbit-actions" id="orbit-actions"></div>
+            <button id="btn-orbit-back" class="btn btn-ghost" style="margin-top:10px;">LEAVE ORBIT</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Lander HUD -->
+      <div id="lander-hud" class="lander-hud hidden">
+        <div class="hud-panel lander-stats">
+          <div><span class="metric-lbl">WORLD</span> <strong id="ln-planet">VULCANIS</strong></div>
+          <div><span class="metric-lbl">HULL</span> <strong id="ln-hull" class="cyan">100%</strong></div>
+          <div><span class="metric-lbl">FUEL</span> <strong id="ln-fuel" class="emerald">100%</strong></div>
+          <div><span class="metric-lbl">ORE</span> <strong id="ln-ru" class="amber">0 RU</strong></div>
+          <div><span class="metric-lbl">BIO</span> <strong id="ln-bio" class="emerald">0</strong></div>
+          <div><span class="metric-lbl">LEFT</span> <strong id="ln-nodes">0</strong></div>
+          <div id="ln-relic" class="relic-callout hidden"></div>
+        </div>
+        <div class="lander-controls">
+          <span class="mono-val">WASD / CLICK · MINE &amp; BIO-SCAN</span>
+          <button id="btn-lander-extract" class="btn btn-primary btn-sm">EXTRACT [E]</button>
+        </div>
+      </div>
+
+      <!-- Combat HUD -->
+      <div id="combat-hud" class="combat-hud hidden">
+        <div class="combat-top">
+          <div id="cb-boss-wrap" class="boss-bar-wrap hidden">
+            <div class="boss-title" id="cb-boss-title">SA-MATRA PRECURSOR CITADEL</div>
+            <div class="bar-track lg"><div id="cb-boss-fill" class="bar-fill crimson" style="width:100%;"></div></div>
+          </div>
+          <div class="enemy-counter">
+            <span id="cb-enemy-label" class="metric-lbl">HOSTILE SQUADRON</span>
+            <strong id="cb-enemy-count" class="crimson">2</strong>
+            <span class="divider-v"></span>
+            <span class="metric-lbl">RESERVES</span>
+            <strong id="cb-ally-res" class="cyan">0</strong>
+            <span class="divider-v"></span>
+            <button id="btn-cb-pause" class="order-btn" style="padding:2px 8px;">P PAUSE</button>
+          </div>
+        </div>
+
+        <div class="combat-bottom">
+          <div class="hud-panel cb-ship-card">
+            <div class="cb-ship-head">
+              <strong id="cb-ship-name">INS HORIZON</strong>
+              <span id="cb-ship-class" class="mono-dim">Command Dreadnought</span>
+            </div>
+            <div class="bar-row"><span>HULL</span><div class="bar-track"><div id="cb-hull-fill" class="bar-fill cyan"></div></div><span id="cb-hull-val" class="mono-num">240</span></div>
+            <div class="bar-row"><span>PWR</span><div class="bar-track"><div id="cb-en-fill" class="bar-fill amber"></div></div><span id="cb-en-val" class="mono-num">120</span></div>
+            <div class="cb-weapons">
+              <span><strong>SPACE/LMB</strong> <em id="cb-wpn-1">Railgun</em></span>
+              <span><strong>SHIFT/RMB</strong> <em id="cb-wpn-2">PD Array</em></span>
+            </div>
+          </div>
+
+          <div class="order-bar">
+            <button data-order="ENGAGE" class="order-btn active">F1 ENGAGE</button>
+            <button data-order="ESCORT" class="order-btn">F2 ESCORT</button>
+            <button data-order="WEDGE" class="order-btn">V WEDGE</button>
+            <button data-order="FLANK" class="order-btn">F3 FLANK</button>
+            <button data-order="RETREAT" class="order-btn danger">F4 RETREAT</button>
+          </div>
+
+          <div id="cb-squad-strip" class="squad-strip"></div>
+        </div>
+      </div>
+
+      <!-- Diplomacy / Story Console -->
+      <section id="view-dialogue" class="comms-screen hidden">
+        <div class="comms-frame">
+          <div class="comms-portrait-pane">
+            <img id="dlg-portrait" src="" alt="Commander portrait" class="comms-portrait" />
+            <div class="comms-scanlines"></div>
+            <div class="comms-badge">
+              <div id="dlg-name" class="comms-name">Admiral R. Hayes</div>
+              <div id="dlg-title" class="comms-title">Earth Starbase Command</div>
+            </div>
+            <div class="comms-attitude" id="dlg-attitude">SIGNAL: LOCKED</div>
+          </div>
+          <div class="comms-text-pane">
+            <div class="panel-eyebrow">SUB-SPACE ENCRYPTED CHANNEL</div>
+            <div id="dlg-body" class="dlg-body"></div>
+            <div id="dlg-choices" class="dlg-choices"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Starbase / Fleet Management Dockyard -->
+      <section id="view-fleet" class="modal-backdrop hidden">
+        <div class="dock-shell">
+          <header class="dock-header">
+            <div>
+              <div class="panel-eyebrow" id="dock-location">INS HORIZON · FLEET COMMAND</div>
+              <h2 class="panel-title">FLEET &amp; DRYDOCK</h2>
+            </div>
+            <div class="dock-tabs">
+              <button data-docktab="roster" class="tab-btn active">ROSTER</button>
+              <button data-docktab="refit" class="tab-btn">FLAGSHIP REFIT</button>
+              <button data-docktab="build" class="tab-btn">COMMISSION</button>
+            </div>
+            <div class="dock-resources">
+              <span class="metric"><span class="metric-lbl">RU</span> <strong id="dock-ru" class="amber">650</strong></span>
+              <span class="metric"><span class="metric-lbl">FUEL</span> <strong id="dock-fuel" class="cyan">105/120</strong></span>
+              <button id="btn-dock-close" class="btn btn-ghost btn-sm">CLOSE</button>
+            </div>
+          </header>
+          <div id="dock-body" class="dock-body"></div>
+        </div>
+      </section>
+
+      <!-- Missions / Codex / Save-Load -->
+      <section id="view-codex" class="modal-backdrop hidden">
+        <div class="dock-shell codex-shell">
+          <header class="dock-header">
+            <div>
+              <div class="panel-eyebrow">STRATEGIC ARCHIVE</div>
+              <h2 class="panel-title">MISSIONS, RELICS &amp; LOGS</h2>
+            </div>
+            <button id="btn-codex-close" class="btn btn-ghost btn-sm">CLOSE</button>
+          </header>
+          <div id="codex-body" class="codex-body"></div>
+        </div>
+      </section>
+
+      <!-- Settings Modal -->
+      <section id="view-settings" class="modal-backdrop hidden">
+        <div class="result-card" style="text-align:left; max-width:460px;">
+          <div class="panel-eyebrow">SYSTEM PREFERENCES</div>
+          <h2 class="panel-title">OPTIONS</h2>
+          <div class="settings-list">
+            <label class="set-row"><span>MASTER VOLUME</span><input id="opt-master" type="range" min="0" max="1" step="0.05" value="0.65" /></label>
+            <label class="set-row"><span>MUSIC VOLUME</span><input id="opt-music" type="range" min="0" max="1" step="0.05" value="0.34" /></label>
+            <label class="set-row"><span>COMBAT SFX</span><input id="opt-sfx" type="range" min="0" max="1" step="0.05" value="0.72" /></label>
+            <label class="set-row"><span>DIFFICULTY</span>
+              <select id="opt-diff" class="dock-select">
+                <option value="story">STORY (-22% Enemy Hull)</option>
+                <option value="tactical" selected>TACTICAL (Standard)</option>
+                <option value="admiral">ADMIRAL (+24% Enemy Hull)</option>
+              </select>
+            </label>
+            <label class="set-row"><span>SCREEN SHAKE</span><input id="opt-shake" type="checkbox" checked /></label>
+            <label class="set-row"><span>MOUSE AIM ASSIST</span><input id="opt-mouse" type="checkbox" checked /></label>
+            <label class="set-row"><span>DAMAGE NUMBERS</span><input id="opt-dmg" type="checkbox" checked /></label>
+          </div>
+          <div style="margin-top:20px; text-align:right;">
+            <button id="btn-settings-close" class="btn btn-primary btn-sm">SAVE &amp; CLOSE</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Skirmish / Super-Melee Builder -->
+      <section id="view-skirmish" class="modal-backdrop hidden">
+        <div class="dock-shell skirmish-shell">
+          <header class="dock-header">
+            <div>
+              <div class="panel-eyebrow">TACTICAL SIMULATION</div>
+              <h2 class="panel-title">FLEET SKIRMISH BUILDER</h2>
+            </div>
+            <div class="dock-tabs">
+              <button id="sk-mode-fleet" class="tab-btn active">FLEET BATTLE</button>
+              <button id="sk-mode-duel" class="tab-btn">1v1 DUEL</button>
+            </div>
+            <button id="btn-sk-close" class="btn btn-ghost btn-sm">BACK</button>
+          </header>
+          <div id="skirmish-body" class="skirmish-body"></div>
+          <footer class="skirmish-footer">
+            <span id="sk-summary" class="mono-val">ALLIES: 3 vs HOSTILES: 2</span>
+            <button id="btn-launch-skirmish" class="btn btn-primary">LAUNCH BATTLE</button>
+          </footer>
+        </div>
+      </section>
+
+      <!-- Result / Patrol Intercept / Epilogue Modal -->
+      <section id="view-result" class="modal-backdrop hidden">
+        <div class="result-card">
+          <div id="res-eyebrow" class="panel-eyebrow">AFTER-ACTION REPORT</div>
+          <h2 id="res-title" class="panel-title">VICTORY</h2>
+          <p id="res-copy" class="panel-copy"></p>
+          <div id="res-stats" class="result-stats"></div>
+          <div id="res-extra-actions" class="res-extra-actions"></div>
+          <div class="result-actions">
+            <button id="btn-res-continue" class="btn btn-primary">CONTINUE</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Toast Notifications -->
+      <div id="toast-area" class="toast-area"></div>
+    </main>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

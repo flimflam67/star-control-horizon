@@ -1,0 +1,26 @@
+:root {
+  --bg-obsidian: #05070c;
+  --surface-glass: rgba(10, 15, 23, 0.80);
+  --surface-solid: #0d131d;
+  --surface-elev: rgba(20, 29, 42, 0.86);
+  --hairline: rgba(206, 224, 246, 0.14);
+  --hairline-strong: rgba(206, 224, 246, 0.28);
+
+  --text-primary: #e4ecf5;
+  --text-secondary: #9aaabb;
+  --text-muted: #6c7d91;
+
+  --amber: #e5a13b;
+  --amber-dim: rgba(229, 161, 59, 0.18);
+  --cyan: #56b8d6;
+  --cyan-dim: rgba(86, 184, 214, 0.16);
+  --crimson: #d94f3d;
+  --crimson-dim: rgba(217, 79, 61, 0.2);
+  --emerald: #5eb892;
+
+  --font-display: 'Rajdhani', 'DIN Alternate', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', monospace;
+
+  --radius-sm: 3px;
+  --radius-md: 5px;
+}
