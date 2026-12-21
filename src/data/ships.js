@@ -14,6 +14,7 @@ export const FACTIONS = {
   mycon: { id: 'mycon', name: 'Mycon Deep Clade', shortName: 'MYCON', color: '#d9584f', secondary: '#ff9d76', threat: 3 },
   ilwrath: { id: 'ilwrath', name: 'Ilwrath Faithful', shortName: 'ILWRATH', color: '#b84238', secondary: '#f27c62', threat: 3 },
   melnorme: { id: 'melnorme', name: 'Melnorme Merchants', shortName: 'MELNORME', color: '#e6be64', secondary: '#ffe4a0', threat: 0 },
+  neutral: { id: 'neutral', name: 'Unclaimed Sector', shortName: 'HOSTILE', color: '#9aaabb', secondary: '#c8d6e4', threat: 1 },
 };
 
 export const SHIP_CLASSES = {

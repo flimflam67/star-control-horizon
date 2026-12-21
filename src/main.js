@@ -370,7 +370,9 @@ class GameApp {
       sysId,
       (planet) => this._openOrbit(planet),
       (ambushSys) => {
-        const f = FACTIONS[ambushSys.faction];
+        const leadClass = ambushSys.garrison?.[0];
+        const leadFactionId = leadClass ? SHIP_CLASSES[leadClass]?.faction : ambushSys.faction;
+        const f = FACTIONS[leadFactionId] || FACTIONS[ambushSys.faction] || FACTIONS.neutral;
         this._toast(`HOSTILE ${f.shortName} PICKET INTERCEPTING!`);
         setTimeout(() => {
           if (this.mode !== 'system') return;
@@ -771,12 +773,16 @@ class GameApp {
 
   _loop(now) {
     const dt = Math.min(0.05, (now - this._lastTime) / 1000); this._lastTime = now;
-    if (this.mode === 'starmap' && this.state) { this.starmap.update(dt, this.state); this.starmap.render(this.state); }
-    else if (this.mode === 'system' && this.state) { this.system.update(dt, this.state); this.system.render(this.state); }
-    else if (this.mode === 'orbit' && this.state) { this.system.render(this.state); this.orbitPreview.render(dt); }
-    else if (this.mode === 'lander') { this.lander.update(dt); this.lander.render(); }
-    else if (this.mode === 'combat') { this.combat.update(dt); this.combat.render(); }
-    else if (['fleet', 'codex', 'skirmish'].includes(this.mode)) { this.renderer.drawBackground(0, 0, now * 0.001, 0, [0.85, 0.94, 1.05]); this.renderer.clearFX(); }
+    try {
+      if (this.mode === 'starmap' && this.state) { this.starmap.update(dt, this.state); this.starmap.render(this.state); }
+      else if (this.mode === 'system' && this.state) { this.system.update(dt, this.state); this.system.render(this.state); }
+      else if (this.mode === 'orbit' && this.state) { this.system.render(this.state); this.orbitPreview.render(dt); }
+      else if (this.mode === 'lander') { this.lander.update(dt); this.lander.render(); }
+      else if (this.mode === 'combat') { this.combat.update(dt); this.combat.render(); }
+      else if (['fleet', 'codex', 'skirmish'].includes(this.mode)) { this.renderer.drawBackground(0, 0, now * 0.001, 0, [0.85, 0.94, 1.05]); this.renderer.clearFX(); }
+    } catch (err) {
+      console.error('Frame error:', err);
+    }
     this.input.endFrame();
     requestAnimationFrame((t) => this._loop(t));
   }

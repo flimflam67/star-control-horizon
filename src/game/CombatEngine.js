@@ -180,7 +180,7 @@ export class CombatEngine {
     this.enemyReserves = enemyFleet.map((classId, idx) => ({
       uid: `enemy_${idx}_${Math.random().toString(36).slice(2, 6)}`,
       classId,
-      name: `${FACTIONS[SHIP_CLASSES[classId].faction].shortName} ${idx + 1}`,
+      name: `${(FACTIONS[SHIP_CLASSES[classId]?.faction] || FACTIONS.neutral).shortName} ${idx + 1}`,
       hull: Math.round(SHIP_CLASSES[classId].maxHull * diffMult),
       maxHull: Math.round(SHIP_CLASSES[classId].maxHull * diffMult),
       crew: SHIP_CLASSES[classId].maxCrew,

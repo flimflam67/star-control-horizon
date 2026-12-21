@@ -20,14 +20,14 @@ export class StarmapEngine {
   _mapRect() {
     const w = this.renderer.width;
     const h = this.renderer.height;
-    const padX = Math.max(40, w * 0.06);
-    const padTop = 92;
-    const padBot = 92;
-    const availW = w - padX * 2 - 280;
-    const availH = h - padTop - padBot;
-    const scale = Math.min(Math.max(0.55, availW / 1000), Math.max(0.45, availH / 660));
-    const ox = padX + (availW - 1000 * scale) * 0.5;
-    const oy = padTop + (availH - 660 * scale) * 0.5;
+    const padX = Math.max(24, w * 0.04);
+    const padTop = 78;
+    const padBot = 46;
+    const availW = Math.max(260, w - padX * 2 - 290);
+    const availH = Math.max(240, h - padTop - padBot);
+    const scale = Math.max(0.32, Math.min(1.25, availW / 990, availH / 640));
+    const ox = padX + (availW - 990 * scale) * 0.5;
+    const oy = padTop + (availH - 640 * scale) * 0.5;
     return { ox, oy, scale };
   }
 
@@ -38,7 +38,7 @@ export class StarmapEngine {
 
   pickSystem(mx, my) {
     let best = null;
-    let bestD = 30;
+    let bestD = 32;
     for (const s of STAR_SYSTEMS) {
       const p = this.toScreen(s.x, s.y);
       const d = Math.hypot(mx - p.x, my - p.y);
@@ -49,9 +49,8 @@ export class StarmapEngine {
 
   _checkPatrolIntercept(from, to, state) {
     if (to.id === 'sol') return null;
-    for (const p of state.patrols) {
+    for (const p of (state.patrols || [])) {
       if (state.allies?.includes(p.faction)) continue;
-      // Distance from patrol to line segment (from -> to)
       const dx = to.x - from.x;
       const dy = to.y - from.y;
       const lenSq = Math.max(1, dx * dx + dy * dy);
@@ -64,6 +63,7 @@ export class StarmapEngine {
   }
 
   startJump(state, targetSystemId, onFinish) {
+    if (this.warpAnim > 0) return false;
     const from = getSystemById(state.currentSystemId);
     const to = getSystemById(targetSystemId);
     if (!to || from.id === to.id) return false;
@@ -82,7 +82,7 @@ export class StarmapEngine {
 
   update(dt, state) {
     this.time += dt;
-    for (const p of state.patrols) {
+    for (const p of (state.patrols || [])) {
       p.angle += p.speed * dt;
       p.x = p.homeX + Math.cos(p.angle) * p.radius;
       p.y = p.homeY + Math.sin(p.angle) * p.radius * 0.72;
@@ -117,7 +117,7 @@ export class StarmapEngine {
     }
 
     for (const z of TERRITORY_ZONES) {
-      const f = FACTIONS[z.faction];
+      const f = FACTIONS[z.faction] || FACTIONS.neutral;
       const p = this.toScreen(z.x, z.y);
       ctx.save();
       ctx.translate(p.x, p.y);
@@ -208,9 +208,9 @@ export class StarmapEngine {
     }
 
     // Wandering alien patrol fleet icons
-    for (const p of state.patrols) {
+    for (const p of (state.patrols || [])) {
       const pos = this.toScreen(p.x, p.y);
-      const f = FACTIONS[p.faction];
+      const f = FACTIONS[p.faction] || FACTIONS.neutral;
       ctx.save();
       ctx.translate(pos.x, pos.y);
       ctx.fillStyle = f.color;

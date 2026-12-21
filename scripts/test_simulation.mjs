@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
-import { SHIP_CLASSES, SHIP_ORDER, ESCORT_MODS, getShipRank } from '../src/data/ships.js';
+import { SHIP_CLASSES, SHIP_ORDER, ESCORT_MODS, FACTIONS, getShipRank } from '../src/data/ships.js';
 import { STAR_SYSTEMS, RELICS, PLANET_ARCHETYPES, QUASISPACE_LINKS } from '../src/data/galaxy.js';
 import { CHARACTERS, getDialogueTree } from '../src/data/story.js';
 import { createInitialGameState, createFleetShip, computeFlagshipStats, calcJumpCost, evaluateMissions } from '../src/game/GameState.js';
 import { CombatEngine } from '../src/game/CombatEngine.js';
+import { StarmapEngine } from '../src/game/StarmapRenderer.js';
+import { SystemEngine } from '../src/game/SystemEngine.js';
 
 // 1. Validate data integrity across 13 ships, 18 systems, 5 relics, 8 characters
 assert.equal(SHIP_ORDER.length, 13, 'Should have 13 playable ship classes');
@@ -20,6 +22,16 @@ for (const [rid, rel] of Object.entries(RELICS)) {
   assert.ok(sys && sys.planets.some((p) => p.relicId === rid), `Unplaced relic: ${rid}`);
 }
 for (const sys of STAR_SYSTEMS) {
+  const sysFaction = FACTIONS[sys.faction];
+  assert.ok(sysFaction && sysFaction.shortName && sysFaction.name, `Missing FACTIONS entry for system ${sys.id} (${sys.faction})`);
+  if (sys.garrison) {
+    assert.ok(sys.garrison.length > 0, `Empty garrison on ${sys.id}`);
+    for (const gid of sys.garrison) {
+      const ship = SHIP_CLASSES[gid];
+      assert.ok(ship, `Unknown garrison ship class ${gid} on ${sys.id}`);
+      assert.ok(FACTIONS[ship.faction]?.shortName, `Missing FACTIONS entry for garrison ship ${gid} (${ship.faction}) on ${sys.id}`);
+    }
+  }
   for (const p of sys.planets) {
     assert.ok(PLANET_ARCHETYPES[p.type], `Bad planet archetype on ${p.id}`);
     if (p.contactId) assert.ok(CHARACTERS[p.contactId], `Bad contactId on ${p.id}`);
@@ -130,4 +142,27 @@ assert.ok(combat.retreatSpool > 0 && !combat.finished, 'Retreat should spool rat
 for (let i = 0; i < 90; i++) combat.update(0.05);
 assert.equal(resultObj?.outcome, 'retreat', 'Retreat should complete after spool timer finishes');
 
-console.log('ALL HEADLESS DATA, PHYSICS, COLLISION, DOCKING, BOSS & RETREAT TESTS PASSED!');
+// 5. Starmap viewport bounds & Arcturus/Cygnus neutral-system encounter safety
+for (const [vw, vh] of [[1280, 720], [1024, 640], [900, 640], [800, 600]]) {
+  const sm = new StarmapEngine({ width: vw, height: vh }, mockAudio);
+  for (const sys of STAR_SYSTEMS) {
+    const pt = sm.toScreen(sys.x, sys.y);
+    assert.ok(pt.x >= 20 && pt.x <= vw - 294, `System ${sys.id} clipped horizontally at ${vw}x${vh} (x=${pt.x})`);
+    assert.ok(pt.y >= 64 && pt.y <= vh - 20, `System ${sys.id} clipped vertically at ${vw}x${vh} (y=${pt.y})`);
+    const picked = sm.pickSystem(pt.x, pt.y);
+    assert.equal(picked?.id, sys.id, `System ${sys.id} should be clickable at its projected screen position (${vw}x${vh})`);
+  }
+}
+
+for (const sysId of ['arcturus', 'cygnus']) {
+  const se = new SystemEngine(mockRenderer, mockAudio, mockInput);
+  let encountered = null;
+  se.enter(sysId, noop, (ambushSys) => { encountered = ambushSys; });
+  se.update(0.016, state);
+  assert.equal(encountered?.id, sysId, `Expected garrison ambush callback when entering ${sysId}`);
+  const leadClass = encountered.garrison[0];
+  const f = FACTIONS[SHIP_CLASSES[leadClass]?.faction] || FACTIONS[encountered.faction] || FACTIONS.neutral;
+  assert.ok(f.shortName, `Resolved encounter faction missing shortName for ${sysId}`);
+}
+
+console.log('ALL HEADLESS DATA, PHYSICS, COLLISION, DOCKING, BOSS, STARMAP & RETREAT TESTS PASSED!');
