@@ -1,14 +1,47 @@
 // Fleet Management & Starbase Drydock UI with Veterancy Rank badges, ship renaming,
-// queue reordering, individual escort mods, visual Flagship hardpoint overlays,
-// Starbase/Melnorme refit authorization, and emergency fuel purchase.
+// queue reordering, individual escort mods, visual Flagship hardpoint overlays (Mk I–VI),
+// full unlocked alien roster commissioning, and liberated sector / Conquest telemetry.
 
-import { SHIP_CLASSES, FLAGSHIP_MODULES, FACTIONS, ESCORT_MODS, getShipRank } from '../data/ships.js';
+import { SHIP_CLASSES, SHIP_ORDER, FLAGSHIP_MODULES, FACTIONS, ESCORT_MODS, getShipRank } from '../data/ships.js';
 import {
   createFleetShip,
   computeFlagshipStats,
   applyFlagshipModulesToShip,
   addLogEntry,
 } from '../game/GameState.js';
+
+const BASE_BUILDABLE = ['earthling', 'spathi', 'chenjesu', 'chmmr', 'yehat', 'pkunk', 'orz', 'melnorme', 'mycon', 'ilwrath'];
+
+function getPrimaryColor(kind) {
+  switch (kind) {
+    case 'hellbore': return '#ffcf6e';
+    case 'fusion': return '#58ffc8';
+    case 'missiles': return '#ff9852';
+    case 'nova':
+    case 'singularity':
+    case 'precursor':
+    case 'void': return '#c28aff';
+    case 'rail': return '#56b8d6';
+    default: return '#56b8d6';
+  }
+}
+
+function getSecondaryColor(kind) {
+  switch (kind) {
+    case 'ring': return '#ff6a38';
+    case 'fighters': return '#5eb892';
+    case 'emp':
+    case 'nova':
+    case 'singularity': return '#c28aff';
+    default: return '#86e2ff';
+  }
+}
+
+function extractTierLabel(mod) {
+  if (mod.tier) return `MK ${mod.tier}`;
+  const m = /\b(Mk\s*[IVX]+|\bMK\s*[IVX0-9]+)\b/i.exec(mod.name || '');
+  return m ? m[1].toUpperCase().replace(/\s+/, ' ') : '';
+}
 
 export class FleetDockUI {
   constructor(renderer, audio, onStateChange) {
@@ -42,8 +75,8 @@ export class FleetDockUI {
     this.isAtStarbase = isAtStarbase;
     this.tab = startTab;
     this.locEl.textContent = isAtStarbase
-      ? 'SOL / MELNORME MOBILE DRYDOCK — FULL REFITS AUTHORIZED'
-      : 'FIELD FLEET COMMAND (RETURN TO SOL OR DENEB FOR MAJOR REFITS)';
+      ? 'STARBASE / MOBILE DRYDOCK — FULL MK I–VI REFITS AUTHORIZED'
+      : 'FIELD FLEET COMMAND (DOCK AT SOL, DENEB, CHMMR FORGE, OR ASTRAL EXCHANGE)';
     this.root.classList.remove('hidden');
     if (isAtStarbase) this.audio.setMood('starbase');
     this.render();
@@ -57,8 +90,8 @@ export class FleetDockUI {
   render() {
     if (!this.state) return;
     const s = this.state;
-    this.ruEl.textContent = s.ru;
-    this.fuelEl.textContent = `${Math.round(s.fuel)}/${s.maxFuel}`;
+    this.ruEl.textContent = Math.round(s.ru || 0);
+    this.fuelEl.textContent = `${Math.round(s.fuel || 0)}/${Math.round(s.maxFuel || 120)}`;
     document.querySelectorAll('[data-docktab]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.docktab === this.tab);
     });
@@ -72,6 +105,27 @@ export class FleetDockUI {
     return url ? `<img src="${url}" class="ship-thumb" alt="${classId}" />` : '';
   }
 
+  _renderCampaignBanner() {
+    const s = this.state;
+    const liberated = Object.values(s.capturedSystems || {}).filter((v) => v === 'human').length;
+    const actLabel = s.conquestMode ? 'ENDLESS CONQUEST' : `ACT ${s.act === 2 ? 'II · QUASISPACE' : 'I · COALITION'}`;
+    const bossesDown = Object.keys(s.defeatedBosses || {}).filter((k) => s.defeatedBosses[k]).length;
+    const bountiesCount = Array.isArray(s.bounties) ? s.bounties.filter((b) => !b.completed).length : 0;
+    const showExtended = liberated > 0 || s.conquestMode || (s.act && s.act > 1) || bossesDown > 0 || bountiesCount > 0;
+    if (!showExtended) return '';
+    return `
+      <div class="dock-campaign-strip">
+        <span class="dock-pill ${s.conquestMode ? 'amber' : 'cyan'}">${actLabel}</span>
+        <span class="dock-pill">LIBERATED: <strong class="emerald">${liberated}</strong></span>
+        <span class="dock-pill">WINS: <strong>${s.battlesWon || 0}</strong></span>
+        <span class="dock-pill">KILLS: <strong>${s.shipsDestroyed || 0}</strong></span>
+        ${bossesDown > 0 ? `<span class="dock-pill">CITADELS: <strong class="amber">${bossesDown}</strong></span>` : ''}
+        ${s.conquestMode ? `<span class="dock-pill">BOUNTIES: <strong class="cyan">${bountiesCount}</strong></span>` : ''}
+        ${s.quasiUnlocked ? `<span class="dock-pill emerald">QUASISPACE OPEN</span>` : ''}
+      </div>
+    `;
+  }
+
   _renderRoster() {
     const s = this.state;
     const damagedCost = s.fleet.reduce((acc, sh) => {
@@ -81,9 +135,10 @@ export class FleetDockUI {
     const fuelCost = Math.max(0, Math.round((s.maxFuel - s.fuel) * 1.5));
 
     let html = `
+      ${this._renderCampaignBanner()}
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
         <div class="mono-val">${s.fleet.filter((x) => x.active).length} ACTIVE · ${s.fleet.length}/12 SHIPS · BIO-DATA: <strong class="emerald">${s.bioData || 0}</strong></div>
-        <div style="display:flex; gap:8px;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button id="dock-repair-all" class="btn btn-secondary btn-sm" ${damagedCost === 0 || s.ru < 10 ? 'disabled' : ''}>REPAIR ALL (${damagedCost} RU)</button>
           <button id="dock-refuel-all" class="btn btn-primary btn-sm" ${fuelCost === 0 || s.ru < 10 ? 'disabled' : ''}>REFUEL (${fuelCost} RU)</button>
         </div>
@@ -92,9 +147,9 @@ export class FleetDockUI {
     `;
 
     s.fleet.forEach((sh, idx) => {
-      const spec = SHIP_CLASSES[sh.classId];
+      const spec = SHIP_CLASSES[sh.classId] || SHIP_CLASSES.earthling;
       const rank = getShipRank(sh.xp || 0);
-      const pct = Math.round((sh.hull / sh.maxHull) * 100);
+      const pct = Math.max(0, Math.min(100, Math.round((sh.hull / Math.max(1, sh.maxHull)) * 100)));
       const repCost = Math.max(0, Math.round((sh.maxHull - sh.hull) * 1.4 * rank.repairMult));
       const modOpts = Object.values(ESCORT_MODS).map((m) => `<option value="${m.id}" ${(sh.mod || 'none') === m.id ? 'selected' : ''}>${m.name}${m.cost > 0 && sh.mod !== m.id ? ` (${m.cost})` : ''}</option>`).join('');
       html += `
@@ -136,7 +191,7 @@ export class FleetDockUI {
       s.ru -= spend;
       s.fleet.forEach((sh) => {
         sh.hull = Math.min(sh.maxHull, sh.hull + (sh.maxHull - sh.hull) * ratio);
-        sh.crew = Math.min(sh.maxCrew, Math.round(sh.maxCrew * (sh.hull / sh.maxHull)));
+        sh.crew = Math.min(sh.maxCrew, Math.round(sh.maxCrew * (sh.hull / Math.max(1, sh.maxHull))));
       });
       this.audio.playUI('confirm'); this.onStateChange(false); this.render();
     });
@@ -172,7 +227,7 @@ export class FleetDockUI {
       if (s.ru < mod.cost) { this.audio.playUI('alert'); sel.value = sh.mod || 'none'; return; }
       s.ru -= mod.cost;
       sh.mod = mod.id;
-      const base = SHIP_CLASSES[sh.classId];
+      const base = SHIP_CLASSES[sh.classId] || SHIP_CLASSES.earthling;
       sh.maxHull = Math.round(base.maxHull * mod.hullMult);
       sh.hull = Math.min(sh.maxHull, sh.hull + 30);
       addLogEntry(s, `Mounted ${mod.name} on ${sh.name}.`);
@@ -187,7 +242,8 @@ export class FleetDockUI {
     this.body.querySelectorAll('[data-scrap]').forEach((b) => b.addEventListener('click', () => {
       const idx = s.fleet.findIndex((x) => x.uid === b.dataset.scrap);
       if (idx === -1) return;
-      s.ru += Math.round(SHIP_CLASSES[s.fleet[idx].classId].costRU * 0.45);
+      const spec = SHIP_CLASSES[s.fleet[idx].classId];
+      s.ru += Math.round((spec?.costRU || 120) * 0.45);
       s.fleet.splice(idx, 1); this.audio.playUI('click'); this.onStateChange(false); this.render();
     }));
   }
@@ -204,19 +260,25 @@ export class FleetDockUI {
       { key: 'reactor', label: 'REACTOR CORE' },
       { key: 'fuel', label: 'HYPERSPACE TANKS' },
     ];
-    const pCol = fsStats.primaryKind === 'hellbore' ? '#ffcf6e' : fsStats.primaryKind === 'fusion' ? '#58ffc8' : fsStats.primaryKind === 'missiles' ? '#ff9852' : '#56b8d6';
-    const sCol = fsStats.specialKind === 'ring' ? '#ff6a38' : fsStats.specialKind === 'fighters' ? '#5eb892' : '#86e2ff';
+    const pCol = getPrimaryColor(fsStats.primaryKind);
+    const sCol = getSecondaryColor(fsStats.specialKind);
 
     let modHtml = '';
     for (const c of cats) {
-      modHtml += `<div class="mod-group"><h4>${c.label}</h4>`;
-      for (const m of FLAGSHIP_MODULES[c.key]) {
-        const eq = s.flagshipModules[c.key] === m.id;
+      const items = FLAGSHIP_MODULES[c.key] || [];
+      modHtml += `<div class="mod-group"><h4>${c.label} <span class="mono-dim">(${items.length} TIERS)</span></h4>`;
+      for (const m of items) {
+        const eq = s.flagshipModules?.[c.key] === m.id;
         const canBuy = !eq && this.isAtStarbase && s.ru >= m.cost;
+        const tierLabel = extractTierLabel(m);
+        const isEndgame = /MK\s*(V|VI|5|6)\b/i.test(tierLabel) || (m.tier && m.tier >= 5) || m.cost >= 1000;
         modHtml += `
-          <button class="mod-item ${eq ? 'equipped' : ''}" data-cat="${c.key}" data-mod="${m.id}" ${!eq && !canBuy ? 'disabled' : ''}>
-            <div class="mod-item-top"><span>${m.name}</span><span class="${eq ? 'cyan' : 'amber'}">${eq ? 'INSTALLED' : `${m.cost} RU`}</span></div>
-            <div class="mod-item-desc">${m.desc}</div>
+          <button type="button" class="mod-item ${eq ? 'equipped' : ''} ${isEndgame ? 'endgame-tier' : ''}" data-cat="${c.key}" data-mod="${m.id}" ${!eq && !canBuy ? 'disabled' : ''}>
+            <div class="mod-item-top">
+              <span class="mod-item-name">${tierLabel ? `<span class="tier-badge ${isEndgame ? 'violet' : ''}">${tierLabel}</span>` : ''}${m.name}</span>
+              <span class="${eq ? 'cyan' : isEndgame ? 'violet' : 'amber'}" style="white-space:nowrap;">${eq ? 'INSTALLED' : `${m.cost} RU`}</span>
+            </div>
+            <div class="mod-item-desc">${m.desc || ''}</div>
           </button>`;
       }
       modHtml += `</div>`;
@@ -231,7 +293,7 @@ export class FleetDockUI {
             <span title="Secondary Hardpoint" style="position:absolute; top:58px; left:58px; width:10px; height:10px; border-radius:50%; background:${sCol}; box-shadow:0 0 12px ${sCol};"></span>
           </div>
           <strong style="font-size:19px; letter-spacing:0.12em;">INS HORIZON</strong>
-          <div class="mono-dim" style="margin-bottom:8px;">${this.isAtStarbase ? 'DRYDOCK CLAMPS LOCKED' : 'REFITS LOCKED — VISIT SOL OR DENEB'}</div>
+          <div class="mono-dim" style="margin-bottom:8px; text-align:center;">${this.isAtStarbase ? 'DRYDOCK CLAMPS LOCKED · MK I–VI' : 'REFITS LOCKED — SOL, DENEB, CHMMR FORGE, OR ASTRAL EXCHANGE'}</div>
           <div class="stat-list" style="width:100%;">
             <div class="stat-row"><span>HULL</span><strong>${fsStats.maxHull}</strong></div>
             <div class="stat-row"><span>CREW</span><strong>${fsStats.maxCrew}</strong></div>
@@ -239,6 +301,7 @@ export class FleetDockUI {
             <div class="stat-row"><span>SPEED</span><strong>${fsStats.maxSpeed} m/s</strong></div>
             <div class="stat-row"><span>FUEL CAP</span><strong>${fsStats.maxFuel} t</strong></div>
             <div class="stat-row"><span>PRIMARY</span><strong>${fsStats.primaryName}</strong></div>
+            <div class="stat-row"><span>SECONDARY</span><strong>${fsStats.specialName}</strong></div>
           </div>
         </div>
         <div class="module-groups">${modHtml}</div>
@@ -248,7 +311,7 @@ export class FleetDockUI {
       if (!this.isAtStarbase) return;
       const cat = btn.dataset.cat; const modId = btn.dataset.mod;
       if (s.flagshipModules[cat] === modId) return;
-      const mod = FLAGSHIP_MODULES[cat].find((x) => x.id === modId);
+      const mod = (FLAGSHIP_MODULES[cat] || []).find((x) => x.id === modId);
       if (!mod || s.ru < mod.cost) return;
       s.ru -= mod.cost; s.flagshipModules[cat] = modId;
       applyFlagshipModulesToShip(s);
@@ -259,29 +322,41 @@ export class FleetDockUI {
 
   _renderBuild() {
     const s = this.state;
-    const allBuildable = ['earthling', 'spathi', 'chenjesu', 'chmmr', 'yehat', 'pkunk', 'orz', 'melnorme'];
-    const available = ['earthling', ...s.allies.filter((id) => SHIP_CLASSES[id])];
-    const unique = [...new Set(available)];
-    const locked = allBuildable.filter((id) => !unique.includes(id));
+    const allBuildableSet = new Set([
+      ...BASE_BUILDABLE.filter((id) => SHIP_CLASSES[id]),
+      ...(s.allies || []).filter((id) => SHIP_CLASSES[id] && id !== 'flagship'),
+      ...SHIP_ORDER.filter((id) => id !== 'flagship' && s.allies?.includes(id)),
+    ]);
+    const allBuildable = [...allBuildableSet];
+    const available = [...new Set(['earthling', ...(s.allies || []).filter((id) => SHIP_CLASSES[id] && id !== 'flagship')])];
+    const locked = allBuildable.filter((id) => !available.includes(id));
 
-    let html = `<div class="mono-val" style="margin-bottom:14px;">COMMISSION NEW ESCORTS (${s.fleet.length}/12 SLOTS)</div><div class="roster-grid">`;
-    for (const id of unique) {
-      const spec = SHIP_CLASSES[id]; const f = FACTIONS[spec.faction];
+    let html = `
+      ${this._renderCampaignBanner()}
+      <div class="mono-val" style="margin-bottom:14px;">COMMISSION NEW ESCORTS (${s.fleet.length}/12 SLOTS · ${available.length} BLUEPRINTS UNLOCKED)</div>
+      <div class="roster-grid">
+    `;
+    for (const id of available) {
+      const spec = SHIP_CLASSES[id];
+      if (!spec) continue;
+      const f = FACTIONS[spec.faction] || FACTIONS.neutral || { name: spec.faction || 'Independent', color: '#9aaabb' };
       const canBuy = this.isAtStarbase && s.ru >= spec.costRU && s.fleet.length < 12;
       html += `
         <div class="ship-card">
-          <div class="ship-card-top">${this._shipThumb(id)}<div><strong style="font-size:17px;">${spec.name}</strong><div class="mono-dim" style="color:${f.color}">${f.name.toUpperCase()} · ${spec.role}</div></div></div>
-          <p class="panel-copy" style="margin:0; font-size:12.5px;">${spec.lore}</p>
+          <div class="ship-card-top">${this._shipThumb(id)}<div><strong style="font-size:17px;">${spec.name}</strong><div class="mono-dim" style="color:${f.color}">${f.name.toUpperCase()} · ${spec.aiRole || spec.role || 'ESCORT'}</div></div></div>
+          <p class="panel-copy" style="margin:0; font-size:12.5px;">${spec.lore || ''}</p>
           <div class="mono-dim">HULL ${spec.maxHull} · CREW ${spec.maxCrew} · SPD ${spec.maxSpeed}</div>
-          <button data-buy="${id}" class="btn btn-primary btn-sm" ${!canBuy ? 'disabled' : ''}>${this.isAtStarbase ? `COMMISSION (${spec.costRU} RU)` : 'DOCK AT SOL / DENEB'}</button>
+          <button data-buy="${id}" class="btn btn-primary btn-sm" ${!canBuy ? 'disabled' : ''}>${this.isAtStarbase ? `COMMISSION (${spec.costRU} RU)` : 'DOCK AT STARBASE / HUB'}</button>
         </div>`;
     }
     for (const id of locked) {
       const spec = SHIP_CLASSES[id];
+      if (!spec) continue;
+      const f = FACTIONS[spec.faction] || FACTIONS.neutral || { name: spec.faction || 'Alien', color: '#9aaabb' };
       html += `
-        <div class="ship-card" style="opacity:0.46;">
-          <div class="ship-card-top">${this._shipThumb(id)}<div><strong style="font-size:17px;">${spec.name}</strong><div class="mono-dim">LOCKED — ALLIANCE REQUIRED</div></div></div>
-          <div class="mono-dim">Forge alliance via Starmap comms to unlock blueprints.</div>
+        <div class="ship-card" style="opacity:0.48;">
+          <div class="ship-card-top">${this._shipThumb(id)}<div><strong style="font-size:17px;">${spec.name}</strong><div class="mono-dim" style="color:${f.color}">LOCKED · ${f.shortName || f.name.toUpperCase()} ALLIANCE</div></div></div>
+          <div class="mono-dim">Forge alliance via Starmap comms to unlock hull blueprints.</div>
         </div>`;
     }
     html += `</div>`;
@@ -290,7 +365,7 @@ export class FleetDockUI {
     this.body.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => {
       if (!this.isAtStarbase) return;
       const id = b.dataset.buy; const spec = SHIP_CLASSES[id];
-      if (s.ru < spec.costRU || s.fleet.length >= 12) return;
+      if (!spec || s.ru < spec.costRU || s.fleet.length >= 12) return;
       s.ru -= spec.costRU;
       const ship = createFleetShip(id, { active: s.fleet.filter((x) => x.active).length < 6 });
       s.fleet.push(ship);

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%2305070c'/%3E%3Cpolygon points='16,4 25,24 16,19 7,24' fill='%23e5a13b'/%3E%3Ccircle cx='16' cy='15' r='2.5' fill='%2356b8d6'/%3E%3C/svg%3E" />
     <title>STAR CONTROL: HORIZON — Realistic Fleet Strategy & Combat</title>
-    <meta name="description" content="A realistic AAA browser reimagining of Star Control II featuring normal-mapped fleet battles, flagship refits, planetary mining, and branching alien diplomacy." />
+    <meta name="description" content="A realistic AAA browser reimagining of Star Control II featuring normal-mapped 1000v1000 armada battles, HyperSpace and QuasiSpace galaxies, flagship refits, planetary mining, and branching alien diplomacy." />
   </head>
   <body>
     <canvas id="gl-canvas" aria-label="Space rendering canvas"></canvas>
@@ -21,20 +21,20 @@
           <div class="title-eyebrow">SOL SECTOR · YEAR 2155</div>
           <h1 class="title-logo">STAR CONTROL<span class="title-sub">HORIZON</span></h1>
           <p class="title-lead">
-            Command the Precursor-frame flagship <em>INS Horizon</em>. Unite fractured alien worlds,
-            manage your strike fleet, and break the Ur-Quan Slave Shield before the Kohr-Ah purge reaches Earth.
+            Command the Precursor-frame flagship <em>INS Horizon</em>. Unite fractured alien worlds across
+            HyperSpace and QuasiSpace, command up to 2,000 ships in live solar system battles, and confront the Eternal Core.
           </p>
           <div class="title-actions">
             <button id="btn-new-campaign" class="btn btn-primary">NEW CAMPAIGN</button>
             <button id="btn-continue" class="btn btn-secondary hidden">CONTINUE</button>
-            <button id="btn-open-skirmish" class="btn btn-ghost">FLEET SKIRMISH</button>
+            <button id="btn-open-skirmish" class="btn btn-ghost">ARMADA SKIRMISH</button>
             <button id="btn-open-settings" class="btn btn-ghost">OPTIONS</button>
           </div>
           <div class="title-meta">
             <span>WASD / ARROWS · PILOT</span>
-            <span>SPACE / LMB · PRIMARY</span>
-            <span>SHIFT / RMB · SPECIAL</span>
-            <span>P · PAUSE · TAB · SWITCH</span>
+            <span>SPACE / LMB · FIRE</span>
+            <span>WHEEL / Z·X · ZOOM</span>
+            <span>RMB DRAG · PAN · C · CENTER</span>
           </div>
         </div>
         <div class="title-audio-corner">
@@ -53,9 +53,10 @@
           <span class="metric"><span class="metric-lbl">RU</span> <strong id="hud-ru" class="amber">650</strong></span>
           <span class="metric"><span class="metric-lbl">FUEL</span> <strong id="hud-fuel" class="cyan">105/120</strong></span>
           <span class="metric"><span class="metric-lbl">FLEET</span> <strong id="hud-fleet">3</strong></span>
+          <span class="metric hud-act-pill" id="hud-act-wrap"><strong id="hud-act" class="cyan">ACT I</strong></span>
         </div>
         <div class="topbar-threat">
-          <span class="metric-lbl">KOHR-AH ADVANCE</span>
+          <span class="metric-lbl threat-label">KOHR-AH ADVANCE</span>
           <div class="threat-track"><div id="hud-threat-fill" class="threat-fill" style="width: 8%;"></div></div>
         </div>
         <nav class="topbar-nav">
@@ -68,16 +69,30 @@
         </nav>
       </header>
 
+      <!-- Starmap Dimension Switcher -->
+      <div id="starmap-dim-bar" class="dim-switcher hidden">
+        <button id="btn-dim-hyper" class="dim-btn active" type="button">HYPERSPACE</button>
+        <button id="btn-dim-quasi" class="dim-btn locked" type="button">QUASISPACE <span class="dim-lock-tag" id="dim-quasi-tag">LOCKED</span></button>
+        <span class="dim-hotkey mono-dim">[Q]</span>
+      </div>
+
       <!-- Starmap Right Inspector -->
       <aside id="starmap-inspector" class="side-panel hidden">
         <div class="panel-eyebrow" id="sm-spectral">G2V STAR</div>
         <h2 id="sm-name" class="panel-title">SOL</h2>
-        <div id="sm-faction" class="faction-tag">EARTH ALLIANCE</div>
+        <div class="sm-badges">
+          <div id="sm-faction" class="faction-tag">EARTH ALLIANCE</div>
+          <div id="sm-ownership" class="ownership-tag hidden">ALLIANCE LIBERATED</div>
+        </div>
+        <div id="sm-conquest-info" class="conquest-callout hidden"></div>
         <p id="sm-desc" class="panel-copy"></p>
+        <div id="sm-portal-info" class="portal-callout hidden"></div>
         <div class="stat-list" id="sm-details"></div>
         <div class="panel-actions">
           <button id="btn-jump-system" class="btn btn-primary btn-block">ENGAGE HYPERDRIVE</button>
+          <button id="btn-portal-jump" class="btn btn-violet btn-block hidden">JUMP THROUGH PORTAL</button>
           <button id="btn-enter-current" class="btn btn-secondary btn-block">ENTER SYSTEM ORBIT</button>
+          <button id="btn-skirmish-here" class="btn btn-ghost btn-sm btn-block">SKIRMISH HERE</button>
           <button id="btn-emergency-tow" class="btn btn-ghost btn-sm btn-block hidden">SOS TOW TO SOL (+7d)</button>
         </div>
       </aside>
@@ -123,22 +138,34 @@
         </div>
       </div>
 
-      <!-- Combat HUD -->
+      <!-- Unified In-System Battle HUD -->
       <div id="combat-hud" class="combat-hud hidden">
         <div class="combat-top">
           <div id="cb-boss-wrap" class="boss-bar-wrap hidden">
             <div class="boss-title" id="cb-boss-title">SA-MATRA PRECURSOR CITADEL</div>
             <div class="bar-track lg"><div id="cb-boss-fill" class="bar-fill crimson" style="width:100%;"></div></div>
           </div>
-          <div class="enemy-counter">
-            <span id="cb-enemy-label" class="metric-lbl">HOSTILE SQUADRON</span>
-            <strong id="cb-enemy-count" class="crimson">2</strong>
+          <div class="battle-telemetry-bar">
+            <span class="bt-stat"><span class="metric-lbl">ALLIES</span> <strong id="cb-ally-count" class="cyan">0/0</strong></span>
             <span class="divider-v"></span>
-            <span class="metric-lbl">RESERVES</span>
-            <strong id="cb-ally-res" class="cyan">0</strong>
+            <span class="bt-stat"><span id="cb-enemy-label" class="metric-lbl">HOSTILES</span> <strong id="cb-enemy-count" class="crimson">0/0</strong></span>
             <span class="divider-v"></span>
-            <button id="btn-cb-pause" class="order-btn" style="padding:2px 8px;">P PAUSE</button>
+            <span class="bt-stat"><span class="metric-lbl">KILLS</span> <strong id="cb-kills" class="amber">0</strong></span>
+            <span class="divider-v"></span>
+            <span class="bt-speed-group" aria-label="Simulation speed">
+              <span class="metric-lbl">SPD</span>
+              <button type="button" class="speed-btn" data-speed="0.5">0.5×</button>
+              <button type="button" class="speed-btn active" data-speed="1">1×</button>
+              <button type="button" class="speed-btn" data-speed="2">2×</button>
+            </span>
+            <span class="divider-v"></span>
+            <span class="bt-stat"><span class="metric-lbl">ZOOM</span> <strong id="cb-zoom">1.0×</strong></span>
+            <span class="divider-v"></span>
+            <button id="btn-cb-pause" type="button" class="order-btn bt-action">P PAUSE</button>
+            <button id="btn-cb-recenter" type="button" class="order-btn bt-action">C CENTER</button>
+            <button id="btn-cb-exit" type="button" class="order-btn danger bt-action hidden">EXIT SKIRMISH</button>
           </div>
+          <div class="cb-hint">Wheel: Zoom · Right-drag: Pan · Click Enemy: Focus · Shift-Click: Waypoint · 1-6/Tab: Switch</div>
         </div>
 
         <div class="combat-bottom">
@@ -155,15 +182,19 @@
             </div>
           </div>
 
-          <div class="order-bar">
-            <button data-order="ENGAGE" class="order-btn active">F1 ENGAGE</button>
-            <button data-order="ESCORT" class="order-btn">F2 ESCORT</button>
-            <button data-order="WEDGE" class="order-btn">V WEDGE</button>
-            <button data-order="FLANK" class="order-btn">F3 FLANK</button>
-            <button data-order="RETREAT" class="order-btn danger">F4 RETREAT</button>
+          <div class="cb-center-col">
+            <div class="order-bar">
+              <button type="button" data-order="ENGAGE" class="order-btn active">ENGAGE</button>
+              <button type="button" data-order="LINE" class="order-btn">LINE</button>
+              <button type="button" data-order="WEDGE" class="order-btn">WEDGE</button>
+              <button type="button" data-order="FLANK" class="order-btn">FLANK</button>
+              <button type="button" data-order="SCREEN" class="order-btn">SCREEN</button>
+              <button type="button" data-order="FOCUS" class="order-btn">FOCUS</button>
+              <button type="button" data-order="KITE" class="order-btn">KITE</button>
+              <button type="button" data-order="RETREAT" class="order-btn danger">RETREAT</button>
+            </div>
+            <div id="cb-squad-strip" class="squad-strip"></div>
           </div>
-
-          <div id="cb-squad-strip" class="squad-strip"></div>
         </div>
       </div>
 
@@ -250,24 +281,51 @@
         </div>
       </section>
 
-      <!-- Skirmish / Super-Melee Builder -->
-      <section id="view-skirmish" class="modal-backdrop hidden">
-        <div class="dock-shell skirmish-shell">
-          <header class="dock-header">
+      <!-- In-Map Armada Skirmish Builder (Glass Command Drawer over live star system!) -->
+      <section id="view-skirmish" class="skirmish-overlay hidden">
+        <div class="skirmish-drawer">
+          <header class="sk-header">
             <div>
-              <div class="panel-eyebrow">TACTICAL SIMULATION</div>
-              <h2 class="panel-title">FLEET SKIRMISH BUILDER</h2>
+              <div class="panel-eyebrow">IN-SYSTEM ARMADA SIMULATOR · LIVE PREVIEW</div>
+              <h2 class="panel-title sk-title">SKIRMISH BUILDER</h2>
             </div>
-            <div class="dock-tabs">
-              <button id="sk-mode-fleet" class="tab-btn active">FLEET BATTLE</button>
-              <button id="sk-mode-duel" class="tab-btn">1v1 DUEL</button>
+            <div class="sk-header-controls">
+              <label class="sk-sys-label">
+                <span class="metric-lbl">SYSTEM</span>
+                <select id="sk-system-select" class="dock-select sk-sys-select"></select>
+              </label>
+              <label class="sk-sys-label">
+                <span class="metric-lbl">BOSS</span>
+                <select id="sk-boss-select" class="dock-select sk-boss-select">
+                  <option value="">NONE</option>
+                  <option value="samatra">SA-MATRA</option>
+                  <option value="architect">ARCHITECT</option>
+                </select>
+              </label>
+              <button id="btn-sk-close" type="button" class="btn btn-ghost btn-sm">BACK</button>
             </div>
-            <button id="btn-sk-close" class="btn btn-ghost btn-sm">BACK</button>
           </header>
+
+          <div class="sk-presets-row" id="sk-presets">
+            <button type="button" class="sk-preset-btn" data-preset="1">1v1 DUEL</button>
+            <button type="button" class="sk-preset-btn active" data-preset="6">6v6 SQUAD</button>
+            <button type="button" class="sk-preset-btn" data-preset="50">50v50 STRIKE</button>
+            <button type="button" class="sk-preset-btn" data-preset="200">200v200 TASK FORCE</button>
+            <button type="button" class="sk-preset-btn" data-preset="500">500v500 ARMADA</button>
+            <button type="button" class="sk-preset-btn" data-preset="1000">1000v1000 TOTAL WAR</button>
+          </div>
+
           <div id="skirmish-body" class="skirmish-body"></div>
+
           <footer class="skirmish-footer">
-            <span id="sk-summary" class="mono-val">ALLIES: 3 vs HOSTILES: 2</span>
-            <button id="btn-launch-skirmish" class="btn btn-primary">LAUNCH BATTLE</button>
+            <div class="sk-footer-left">
+              <span id="sk-summary" class="mono-val">ALLIES 6 / 1000 vs HOSTILES 6 / 1000</span>
+            </div>
+            <div class="sk-footer-actions">
+              <button id="btn-sk-rand-all" type="button" class="btn btn-secondary btn-sm">RANDOMIZE MIXED FLEET</button>
+              <button id="btn-sk-clear-all" type="button" class="btn btn-ghost btn-sm">CLEAR</button>
+              <button id="btn-launch-skirmish" type="button" class="btn btn-primary btn-sm">LAUNCH BATTLE</button>
+            </div>
           </footer>
         </div>
       </section>
